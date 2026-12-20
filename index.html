@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Long Serum Drip Synth — L.S.D. Synth</title>
+<meta name="description" content="A slow-infusion synth built on a 24-atom ergoline skeleton. Tap an atom, a drop falls, and the pulse circulates through four fused rings.">
+<meta property="og:title" content="Long Serum Drip Synth">
+<meta property="og:description" content="24 atoms, 11 pitches, one slow drip. A playable molecule by Coattails and Muse.">
+<style>
+:root{--bg:#14120e;--panel:#1d1a14;--ink:#e8e2d4;--muted:#9a937f;--line:#3a362c;--accent:#ffc46e;--serum:#9fd8c9;--blue:#6eaaFF;--red:#ff7a66}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace;line-height:1.55}
+main{max-width:1080px;margin:0 auto;padding:34px 20px 10px}
+.kicker{color:var(--serum);letter-spacing:.22em;font-size:12px;text-transform:uppercase}
+h1{font-size:clamp(28px,5.4vw,50px);line-height:1.08;margin:10px 0 6px;font-weight:700}
+h1 .lsd{color:var(--accent)}
+.sub{color:var(--muted);max-width:760px;margin:0 0 22px;font-size:15px}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px}
+canvas{width:100%;height:auto;display:block;touch-action:manipulation;cursor:pointer}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin:16px 0 6px}
+button{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;padding:9px 15px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#171410;font-weight:700}
+.group{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:4px}
+.group button{border-color:transparent;padding:6px 12px}
+.flow{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:8px 16px 8px 10px;flex:1 1 260px}
+.flow label{font-size:12px;color:var(--muted);white-space:nowrap}
+.flow output{color:var(--serum);font-size:13px;white-space:nowrap}
+input[type=range]{flex:1;accent-color:var(--serum)}
+.chamber{width:18px;height:52px;border:1px solid var(--serum);border-radius:5px;position:relative;overflow:hidden;flex:none;background:rgba(159,216,201,.06)}
+.chamber:after{content:"";position:absolute;left:0;right:0;bottom:0;height:13px;background:rgba(159,216,201,.35)}
+.drop{position:absolute;left:50%;top:-8px;width:7px;height:10px;margin-left:-3.5px;border-radius:50% 50% 60% 60%;background:var(--serum);opacity:0}
+.chamber.running .drop{animation:fall var(--step,.4s) linear infinite}
+@keyframes fall{0%{top:-8px;opacity:0}18%{opacity:1}82%{top:34px;opacity:1}100%{top:40px;opacity:0}}
+.readout{min-height:24px;color:var(--serum);font-size:13px;margin:8px 2px 0}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:28px 0 8px}
+.notes section{border-top:1px solid var(--line);padding-top:12px}
+.notes h2{font-size:14px;color:var(--accent);margin:0 0 6px}
+.notes p{font-size:13.5px;color:var(--muted);margin:0}
+footer.lkf{max-width:860px;margin:44px auto 0;border-top:1px solid var(--line);padding:26px 20px 40px;text-align:center}
+.lkf .socials{display:flex;justify-content:center;gap:14px;margin-bottom:16px}
+.lkf .socials a{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;border:1px solid var(--line);border-radius:50%;color:var(--ink)}
+.lkf .socials a:hover{border-color:var(--accent);color:var(--accent)}
+.lkf .socials svg{width:21px;height:21px;fill:currentColor}
+.lkf .fine{color:var(--muted);font-size:13px}
+.lkf .fine a{color:inherit;font-weight:700;text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">Coattails × Muse · playable geometry</div>
+  <h1><span class="lsd">L</span>ong <span class="lsd">S</span>erum <span class="lsd">D</span>rip Synth</h1>
+  <p class="sub">A slow infusion into a 24-atom ergoline skeleton. Tap any atom and a drop falls into the structure — the pulse splits at branches, circles the four fused rings, reflects off the methyl ends, and leaks out through the oxygen. Nobody wrote the melody. The molecule is counting.</p>
+
+  <div class="stage"><canvas id="c" width="1000" height="640" aria-label="Playable molecular graph. Tap atoms to inject pulses."></canvas></div>
+  <div class="readout" id="readout">Tap an atom, or open the drip. Sound starts on your first touch.</div>
+
+  <div class="controls">
+    <button id="one">💧 One drop</button>
+    <button id="auto" aria-pressed="false">Open the drip</button>
+    <button id="rings" aria-pressed="false">Phasing rings · 5 against 6</button>
+    <button id="lid" aria-pressed="false">Close the lid</button>
+    <button id="clear">Clear</button>
+  </div>
+  <div class="controls">
+    <div class="group" role="group" aria-label="Tuning">
+      <button id="lyd" aria-pressed="true">D Lydian</button>
+      <button id="dor" aria-pressed="false">D Dorian</button>
+    </div>
+    <div class="group" role="group" aria-label="View">
+      <button id="vstruct" aria-pressed="true">Structure</button>
+      <button id="vpitch" aria-pressed="false">Pitch map</button>
+    </div>
+    <div class="flow">
+      <div class="chamber" id="chamber"><div class="drop"></div></div>
+      <label for="flow">Flow rate</label>
+      <input id="flow" type="range" min="60" max="260" value="150" step="5">
+      <output id="flowout">150 drips/min</output>
+    </div>
+  </div>
+
+  <div class="notes">
+    <section><h2>The voice</h2><p>Every note is a drop landing in a glass chamber: a soft tick, a bubble resonance that chirps up into pitch, a little glass harmonic, then a long sterile reverb. Aromatic atoms shimmer an octave up. The oxygen just radiates and is gone.</p></section>
+    <section><h2>24 atoms, 11 pitches</h2><p>Pitch is distance — one scale step per bond away from the indole NH. So every ring turns out to be a palindrome, the carbonyl hinge lands exactly an octave home, and the gold bonds are pivot seams where a pulse changes color without changing note.</p></section>
+    <section><h2>Close the lid</h2><p>In the receptor, a loop folds over the molecule like a lid, which is part of why it stays bound so long. Here, the lid is the sustain: pulses stop leaking and the rings hand energy to each other for a very long time.</p></section>
+  </div>
+</main>
+<footer class="lkf">
+  <div class="socials">
+    <a href="https://www.facebook.com/calvinfought/" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07z"/></svg></a>
+    <a href="https://www.instagram.com/coattails47/" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c3.2 0 3.6 0 4.9.1 3.3.1 4.8 1.7 4.9 4.9.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 3.2-1.7 4.8-4.9 4.9-1.3.1-1.6.1-4.9.1s-3.6 0-4.9-.1c-3.3-.1-4.8-1.7-4.9-4.9-.1-1.3-.1-1.6-.1-4.8s0-3.6.1-4.8C2.4 4 4 2.4 7.2 2.3c1.2-.1 1.6-.1 4.8-.1zM12 0C8.7 0 8.3 0 7 .1 2.7.3.3 2.7.1 7 0 8.3 0 8.7 0 12s0 3.7.1 5c.2 4.3 2.6 6.7 6.9 6.9 1.3.1 1.7.1 5 .1s3.7 0 5-.1c4.3-.2 6.7-2.6 6.9-6.9.1-1.3.1-1.7.1-5s0-3.7-.1-5C23.7 2.7 21.3.3 17 .1 15.7 0 15.3 0 12 0zm0 5.9A6.1 6.1 0 1 0 18.1 12 6.1 6.1 0 0 0 12 5.9zm0 10.1A4 4 0 1 1 16 12a4 4 0 0 1-4 4zm6.4-11.8a1.4 1.4 0 1 1-1.4 1.4 1.4 1.4 0 0 1 1.4-1.4z"/></svg></a>
+    <a href="https://x.com/calvin_fought" aria-label="X" title="X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg></a>
+    <a href="https://www.youtube.com/@coattails47" aria-label="YouTube" title="YouTube"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M21.58 7.19a2.5 2.5 0 0 0-1.76-1.77C18.25 5 12 5 12 5s-6.25 0-7.82.42A2.5 2.5 0 0 0 2.42 7.19 25.9 25.9 0 0 0 2 12a25.9 25.9 0 0 0 .42 4.81 2.5 2.5 0 0 0 1.76 1.77C5.75 19 12 19 12 19s6.25 0 7.82-.42a2.5 2.5 0 0 0 1.76-1.77A25.9 25.9 0 0 0 22 12a25.9 25.9 0 0 0-.42-4.81zM10 15.13V8.87L15.25 12z"/></svg></a>
+    <a href="https://www.twitch.tv/coattails_47" aria-label="Twitch" title="Twitch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.429l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg></a>
+    <a href="https://ko-fi.com/coattails" aria-label="Ko-fi" title="Ko-fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M3 8h14v5.2c0 3-2.5 5.3-5.5 5.3h-3C5.5 18.5 3 16.2 3 13.2V8zM17 10.2h1.6c1.7 0 3 1.3 3 3s-1.3 3-3 3H17v-2h1.6c.6 0 1-.4 1-1s-.4-1-1-1H17v-2zM10 15.8c-.3-.2-3-2.2-3-4 0-.9.7-1.7 1.6-1.7.6 0 1.1.3 1.4.8.3-.5.8-.8 1.4-.8.9 0 1.6.8 1.6 1.7 0 1.8-2.7 3.8-3 4zM4 20.4h12a1 1 0 0 1 0 2H4a1 1 0 0 1 0-2z"/></svg></a>
+  </div>
+  <div class="fine">Calvin Fought :: Coattails :: <a href="https://artist.coattails.eth.limo/" style="color:inherit;font-weight:700;text-decoration:none">artist.coattails.eth.limo</a></div>
+</footer>
+
+<script>
+"use strict";
+const ATOMS={
+ NH:[0,'N',295,535,0,'indole NH · the root'],C2:[1,'C',400,560,-1,'indole CH'],'7a':[1,'C',285,430,1,'bridgehead'],
+ C3:[2,'C',455,465,-1,'indole bridge'],'3a':[2,'C',390,385,.35,'fused bridgehead'],Bz1:[2,'C',210,360,2.1,'benzene'],
+ C4:[3,'C',560,485,-1.2,'CH₂'],Bz4:[3,'C',425,290,.55,'benzene fusion'],Bz2:[3,'C',245,255,2.1,'benzene'],
+ C5:[4,'C',610,390,-1,'chiral center'],C10:[4,'C',530,305,.45,'alkene'],Bz3:[4,'C',350,215,1.9,'benzene peak'],
+ N6:[5,'N',700,420,-1,'ring amine'],C9:[5,'C',595,225,.45,'alkene'],C7:[6,'C',740,330,-1,'CH₂'],
+ 'N-Me':[6,'N',730,520,-2.3,'N-methyl · reflects'],C8:[6,'C',690,245,.45,'chiral center'],
+ 'C=O':[7,'C',715,150,.45,'carbonyl hinge · the root returns'],O:[8,'O',825,180,1.7,'oxygen · the one exit'],
+ 'N-am':[8,'N',640,80,-.2,'amide nitrogen'],EtA1:[9,'C',540,35,.7,'ethyl A'],EtB1:[9,'C',710,35,-1.1,'ethyl B'],
+ EtA2:[10,'C',445,65,.7,'ethyl A end'],EtB2:[10,'C',805,60,-1.1,'ethyl B end']};
+// N-Me is a carbon (the methyl); fix its element for coloring
+ATOMS['N-Me'][1]='C';
+const BONDS=[['NH','C2'],['C2','C3'],['C3','3a'],['3a','7a'],['7a','NH'],['7a','Bz1'],['Bz1','Bz2'],['Bz2','Bz3'],['Bz3','Bz4'],['Bz4','3a'],['C3','C4'],['C4','C5'],['C5','C10'],['C10','Bz4'],['C5','N6'],['N6','C7'],['C7','C8'],['C8','C9'],['C9','C10'],['N6','N-Me'],['C8','C=O'],['C=O','O'],['C=O','N-am'],['N-am','EtA1'],['EtA1','EtA2'],['N-am','EtB1'],['EtB1','EtB2']];
+const SEAMS=new Set(['C3|3a','C5|C10','C7|C8']);
+const RINGS=[['NH','C2','C3','3a','7a'],['7a','Bz1','Bz2','Bz3','Bz4','3a'],['C3','C4','C5','C10','Bz4','3a'],['C5','N6','C7','C8','C9','C10']];
+const AROM=new Set(['NH','C2','C3','3a','7a','Bz1','Bz2','Bz3','Bz4']);
+const SCALES={lydian:[['D3',50],['E3',52],['F#3',54],['G#3',56],['A3',57],['B3',59],['C#4',61],['D4',62],['E4',64],['F#4',66],['G#4',68]],
+ dorian:[['D3',50],['E3',52],['F3',53],['G3',55],['A3',57],['B3',59],['C4',60],['D4',62],['E4',64],['F4',65],['G4',67]]};
+const ADJ={}; Object.keys(ATOMS).forEach(a=>ADJ[a]=[]);
+BONDS.forEach(([a,b])=>{ADJ[a].push(b);ADJ[b].push(a)});
+let mode='lydian',view='struct',auto=false,ringsOn=false,lid=false,flow=150;
+let queue=[],stepN=0,last={},glow={},trav=[],nextStep=0;
+const pos={},target={};
+function setTargets(){for(const a in ATOMS){const d=ATOMS[a][0];
+ target[a]=view==='struct'?[ATOMS[a][2],ATOMS[a][3]]:[65+d*87,330-ATOMS[a][4]*100];
+ if(!pos[a])pos[a]=[...target[a]]}}
+setTargets();
+
+/* ---------- the serum drip voice ---------- */
+let AC=null,master,wet,delaySend;
+function audio(){
+ if(AC){if(AC.state==='suspended')AC.resume();return}
+ AC=new (window.AudioContext||window.webkitAudioContext)();
+ const comp=AC.createDynamicsCompressor(); comp.threshold.value=-18; comp.connect(AC.destination);
+ master=AC.createGain(); master.gain.value=.9; master.connect(comp);
+ // long sterile reverb: generated impulse
+ const conv=AC.createConvolver(),len=AC.sampleRate*4.5,buf=AC.createBuffer(2,len,AC.sampleRate);
+ for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}
+ conv.buffer=buf; wet=AC.createGain(); wet.gain.value=.55;
+ wet.connect(conv); conv.connect(comp);
+ // drip-chamber echo
+ const dl=AC.createDelay(1); dl.delayTime.value=.37;
+ const fb=AC.createGain(); fb.gain.value=.28;
+ const lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2400;
+ delaySend=AC.createGain(); delaySend.gain.value=.22;
+ delaySend.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); dl.connect(comp);
+}
+function drip(a,vel){
+ if(!AC)return;
+ const t=AC.currentTime, midi=SCALES[mode][ATOMS[a][0]][1];
+ const f=440*Math.pow(2,(midi-69)/12);
+ const out=AC.createGain(); out.gain.value=1;
+ const pan=AC.createStereoPanner?AC.createStereoPanner():null;
+ if(pan){pan.pan.value=Math.max(-.65,Math.min(.65,(pos[a][0]-500)/700));out.connect(pan);pan.connect(master);pan.connect(wet);pan.connect(delaySend)}
+ else{out.connect(master);out.connect(wet)}
+ const long=lid?5.5:3.2;
+ // 1 · the tick: drop breaks the surface
+ const n=AC.createBufferSource(),nb=AC.createBuffer(1,AC.sampleRate*.05,AC.sampleRate),nd=nb.getChannelData(0);
+ for(let i=0;i<nd.length;i++)nd[i]=(Math.random()*2-1)*(1-i/nd.length);
+ n.buffer=nb; const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=3400+Math.random()*1400; bp.Q.value=6;
+ const ng=AC.createGain(); ng.gain.setValueAtTime(.16*vel,t); ng.gain.exponentialRampToValueAtTime(.0001,t+.05);
+ n.connect(bp); bp.connect(ng); ng.connect(out); n.start(t);
+ // 2 · the bubble: resonance chirps up into pitch, then the long serum tail
+ const o=AC.createOscillator(); o.type='sine';
+ o.frequency.setValueAtTime(f*.86,t);
+ o.frequency.exponentialRampToValueAtTime(f,t+.09);
+ o.frequency.exponentialRampToValueAtTime(f*1.003,t+.5);
+ const g=AC.createGain(); g.gain.setValueAtTime(0,t);
+ g.gain.linearRampToValueAtTime(.30*vel,t+.012);
+ g.gain.exponentialRampToValueAtTime(.10*vel,t+.35);
+ g.gain.exponentialRampToValueAtTime(.0001,t+long);
+ o.connect(g); g.connect(out); o.start(t); o.stop(t+long+.1);
+ // 3 · glass harmonics of the chamber
+ [[2.76,.055,.5],[4.02,.04,.32]].forEach(([h,am,dec])=>{
+  const oo=AC.createOscillator(); oo.frequency.value=f*h;
+  const gg=AC.createGain(); gg.gain.setValueAtTime(am*vel,t);
+  gg.gain.exponentialRampToValueAtTime(.0001,t+dec*(lid?1.8:1));
+  oo.connect(gg); gg.connect(out); oo.start(t); oo.stop(t+1.2)});
+ // aromatic shimmer / heteroatom hollow
+ const extra=AROM.has(a)?[8,.028]:((ATOMS[a][1]==='N'||ATOMS[a][1]==='O')?[5,.045]:null);
+ if(extra){const oo=AC.createOscillator(); oo.frequency.value=f*extra[0];
+  const gg=AC.createGain(); gg.gain.setValueAtTime(extra[1]*vel,t);
+  gg.gain.exponentialRampToValueAtTime(.0001,t+(a==='O'?4.5:1.4));
+  oo.connect(gg); gg.connect(out); oo.start(t); oo.stop(t+5)}
+}
+
+/* ---------- pulse circulation ---------- */
+function inject(a,amp){queue.push({a,amp:amp||1,from:null,manual:true});if(!nextStep)nextStep=performance.now()}
+function step(now){
+ stepN++;
+ if(auto&&stepN%8===1)queue.push({a:'NH',amp:1,from:null,manual:true});
+ if(ringsOn)RINGS.forEach(r=>{const a=r[stepN%r.length];drip(a,.55);glow[a]={t:now,amp:.8}});
+ const cur=queue; queue=[];
+ const seen={};
+ cur.forEach(e=>{const k=e.a+'|'+e.from; if(!seen[k]||seen[k].amp<e.amp)seen[k]=e});
+ const sounded={};
+ Object.values(seen).forEach(e=>{
+  if(!e.manual&&last[e.a]!==undefined&&stepN-last[e.a]<2)return;
+  last[e.a]=stepN;
+  if(!sounded[e.a]||sounded[e.a]<e.amp)sounded[e.a]=e.amp;
+  glow[e.a]={t:now,amp:Math.min(1,e.amp)};
+  let outs=ADJ[e.a].filter(n=>n!==e.from),reflect=false;
+  if(!outs.length){if(e.a==='O')return; outs=e.from?[e.from]:[]; reflect=true}
+  const na=e.amp*(reflect?.72:(lid?.995:.93))/Math.pow(outs.length||1,.22);
+  if(na<.06)return;
+  outs.forEach(n=>{queue.push({a:n,amp:na,from:e.a});
+   trav.push({a:e.a,b:n,start:now,dur:60000/flow,amp:na})});
+ });
+ Object.keys(sounded).forEach(a=>drip(a,Math.min(1,sounded[a])));
+ document.getElementById('chamber').classList.toggle('running',auto||ringsOn||queue.length>0);
+}
+
+/* ---------- drawing ---------- */
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+function frame(now){
+ if((queue.length||auto||ringsOn)&&now>=nextStep){step(now);nextStep=now+60000/flow}
+ const dpr=Math.min(2,window.devicePixelRatio||1);
+ if(cv.width!==1000*dpr){cv.width=1000*dpr;cv.height=640*dpr}
+ ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,1000,640);
+ for(const a in pos){pos[a][0]+=(target[a][0]-pos[a][0])*.07;pos[a][1]+=(target[a][1]-pos[a][1])*.07}
+ if(view==='pitch'){ctx.font='13px "DejaVu Sans Mono",monospace';ctx.textAlign='center';
+  SCALES[mode].forEach((s,d)=>{const x=65+d*87;
+   ctx.strokeStyle='rgba(58,54,44,.7)';ctx.beginPath();ctx.moveTo(x,55);ctx.lineTo(x,600);ctx.stroke();
+   ctx.fillStyle='#ffc46e';ctx.fillText(s[0],x,40)})}
+ BONDS.forEach(([a,b])=>{const seam=SEAMS.has(a+'|'+b)||SEAMS.has(b+'|'+a);
+  ctx.strokeStyle=seam?'rgba(255,196,110,.9)':'rgba(140,132,112,.75)';ctx.lineWidth=seam?3.5:2;
+  ctx.beginPath();ctx.moveTo(pos[a][0],pos[a][1]);ctx.lineTo(pos[b][0],pos[b][1]);ctx.stroke()});
+ trav=trav.filter(p=>now-p.start<p.dur);
+ trav.forEach(p=>{const k=(now-p.start)/p.dur;
+  const x=pos[p.a][0]+(pos[p.b][0]-pos[p.a][0])*k, y=pos[p.a][1]+(pos[p.b][1]-pos[p.a][1])*k;
+  ctx.fillStyle='rgba(159,216,201,'+(0.35+0.65*p.amp)+')';
+  ctx.beginPath();ctx.ellipse(x,y,4.5,6,0,0,7);ctx.fill()});
+ for(const a in ATOMS){
+  const [x,y]=pos[a],el=ATOMS[a][1];
+  const gl=glow[a]?Math.max(0,glow[a].amp*(1-(now-glow[a].t)/(lid?2600:1400))):0;
+  if(gl>0){const r=30+46*gl,gr=ctx.createRadialGradient(x,y,2,x,y,r);
+   gr.addColorStop(0,'rgba(159,216,201,'+(.55*gl)+')');gr.addColorStop(1,'rgba(159,216,201,0)');
+   ctx.fillStyle=gr;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+  const r=(a==='NH'||a==='C=O')?28:24;
+  ctx.fillStyle=el==='N'?'#1c3760':el==='O'?'#6e241c':'#28241c';
+  ctx.strokeStyle=el==='N'?'#6eaaff':el==='O'?'#ff7a66':'#d8cfb8';ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.stroke();
+  ctx.textAlign='center';
+  ctx.fillStyle='#f2ecdd';ctx.font='700 12px "DejaVu Sans Mono",monospace';
+  ctx.fillText(a==='N-am'?'N am':a,x,y-1);
+  ctx.fillStyle='#ffc46e';ctx.font='11px "DejaVu Sans Mono",monospace';
+  ctx.fillText(SCALES[mode][ATOMS[a][0]][0],x,y+14);
+ }
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- controls ---------- */
+const $=id=>document.getElementById(id),read=$('readout');
+function toggle(id,fn){$(id).addEventListener('click',()=>{audio();const v=$(id).getAttribute('aria-pressed')!=='true';
+ $(id).setAttribute('aria-pressed',v);fn(v);nextStep=performance.now()})}
+toggle('auto',v=>{auto=v;read.textContent=v?'Drip open. A drop enters the NH every eight steps.':'Drip closed.'});
+toggle('rings',v=>{ringsOn=v;read.textContent=v?'All four rings running. The five drifts against the sixes, realigning every 30 steps.':'Rings resting.'});
+toggle('lid',v=>{lid=v;if(wet)wet.gain.value=v?.85:.55;
+ read.textContent=v?'Lid closed. The energy has nowhere to go, so it circulates.':'Lid open. Pulses leak out through the oxygen again.'});
+$('one').addEventListener('click',()=>{audio();inject('NH',1);nextStep=performance.now();
+ read.textContent='One drop, into the root. Watch it split, circle, and leak.'});
+$('clear').addEventListener('click',()=>{queue=[];trav=[];glow={};
+ ['auto','rings'].forEach(id=>$(id).setAttribute('aria-pressed','false'));auto=ringsOn=false;
+ $('chamber').classList.remove('running');read.textContent='Chamber drained.'});
+function pair(a,b,fn){$(a).addEventListener('click',()=>{$(a).setAttribute('aria-pressed','true');$(b).setAttribute('aria-pressed','false');fn(true)});
+ $(b).addEventListener('click',()=>{$(b).setAttribute('aria-pressed','true');$(a).setAttribute('aria-pressed','false');fn(false)})}
+pair('lyd','dor',v=>{mode=v?'lydian':'dorian';
+ read.textContent=v?'D Lydian. The ethyl ends hang on G#, bright and unfinished.':'D Dorian. Same skeleton, more nocturnal — the ends settle on G.'});
+pair('vstruct','vpitch',v=>{view=v?'struct':'pitch';setTargets();
+ read.textContent=v?'The structure as drawn.':'Unrolled by pitch: left to right is low to high.'});
+$('flow').addEventListener('input',e=>{flow=+e.target.value;
+ $('flowout').textContent=flow+' drips/min';
+ document.documentElement.style.setProperty('--step',(60/flow)+'s')});
+document.documentElement.style.setProperty('--step',(60/flow)+'s');
+cv.addEventListener('pointerdown',e=>{
+ audio();const r=cv.getBoundingClientRect();
+ const x=(e.clientX-r.left)*1000/r.width,y=(e.clientY-r.top)*640/r.height;
+ let best=null,bd=1e9;
+ for(const a in pos){const d=Math.hypot(pos[a][0]-x,pos[a][1]-y);if(d<bd){bd=d;best=a}}
+ if(best&&bd<70){inject(best,1);nextStep=performance.now();
+  read.textContent=best+' · '+ATOMS[best][5]+' · '+SCALES[mode][ATOMS[best][0]][0]+
+   ' ('+ATOMS[best][0]+(ATOMS[best][0]===1?' bond':' bonds')+' from the root)'}
+});
+</script>
+</body>
+</html>
