@@ -34,6 +34,12 @@ input[type=range]{flex:1;accent-color:var(--serum)}
 .chamber.running .drop{animation:fall var(--step,.4s) linear infinite}
 @keyframes fall{0%{top:-8px;opacity:0}18%{opacity:1}82%{top:34px;opacity:1}100%{top:40px;opacity:0}}
 .readout{min-height:24px;color:var(--serum);font-size:13px;margin:8px 2px 0}
+.loops{display:flex;flex-wrap:wrap;gap:8px;margin:10px 2px 0}
+.loopchip{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:5px 6px 5px 12px;font-size:12px;color:var(--muted)}
+.loopchip b{font-weight:700}
+.loopchip .bar{width:52px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.loopchip .bar i{display:block;height:100%}
+.loopchip button{padding:3px 10px;font-size:12px}
 .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:28px 0 8px}
 .notes section{border-top:1px solid var(--line);padding-top:12px}
 .notes h2{font-size:14px;color:var(--accent);margin:0 0 6px}
@@ -55,6 +61,7 @@ footer.lkf{max-width:860px;margin:44px auto 0;border-top:1px solid var(--line);p
 
   <div class="stage"><canvas id="c" width="1000" height="640" aria-label="Playable molecular graph. Tap atoms to inject pulses."></canvas></div>
   <div class="readout" id="readout">Tap an atom, or open the drip. Sound starts on your first touch.</div>
+  <div id="loops" class="loops"></div>
   <div class="readout" id="switch" style="color:var(--accent)">Amine switch · resting</div>
 
   <div class="controls">
@@ -64,6 +71,7 @@ footer.lkf{max-width:860px;margin:44px auto 0;border-top:1px solid var(--line);p
     <button id="lid" aria-pressed="false">Close the lid</button>
     <button id="surge">Send a surge</button>
     <button id="weather" aria-pressed="true">Diffusion weather</button>
+    <button id="draw" aria-pressed="false">Draw a loop</button>
     <button id="patch" aria-pressed="false">Patch mode</button>
     <button id="clear">Clear</button>
   </div>
@@ -126,7 +134,9 @@ const HC={NH:1,C2:1,Bz1:1,C4:2,Bz2:1,C5:1,Bz3:1,C9:1,C7:2,'N-Me':3,C8:1,EtA1:2,E
    The bright D3 and D5 auditions were rejected. Do not raise this register. */
 const SCALES={lydian:[['D1',26],['E1',28],['F#1',30],['G#1',32],['A1',33],['B1',35],['C#2',37],['D2',38],['E2',40],['F#2',42],['G#2',44]],
  dorian:[['D1',26],['E1',28],['F1',29],['G1',31],['A1',33],['B1',35],['C2',36],['D2',38],['E2',40],['F2',41],['G2',43]]};
-let mode='lydian',view='struct',auto=false,ringsOn=false,lid=false,flow=150,weather=true,patch=false;
+let mode='lydian',view='struct',auto=false,ringsOn=false,lid=false,flow=150,weather=true,patch=false,draw=false;
+let loops=[],loopSeq=0,trace=null,traceClosed=false;
+const LOOPCOLORS=['#9fd8c9','#ffc46e','#6eaaff','#ff7a66','#c9a6ff','#a8d86e','#ff9fd0'];
 let queue=[],stepN=0,last={},glow={},trav=[],nextStep=0,cables=[];
 const bondState={}; // key -> 0 normal, 1 CV only, 2 audio only, 3 broken
 const pos={},target={};
@@ -262,12 +272,77 @@ function drip(a,vel,voice){
  n.connect(bp);bp.connect(ng);ng.connect(out);n.start(t);
 }
 
+
+/* ---------- living loops: a path through the structure with energy in it ---------- */
+function shortestPath(from,to,avoid){
+ if(from===to)return [from];
+ const prev={[from]:null},q=[from];
+ while(q.length){const a=q.shift();
+  for(const b of neighbors(a)){if(avoid&&avoid.has(b)&&b!==to)continue;if(!(b in prev)){prev[b]=a;
+   if(b===to){const path=[b];let x=b;while(prev[x]){x=prev[x];path.unshift(x)}return path}
+   q.push(b)}}}
+ return null}
+function makeLoop(path){
+ const loop={id:++loopSeq,path,energy:1,phase:-stepN,
+  color:LOOPCOLORS[(loopSeq-1)%LOOPCOLORS.length],born:performance.now()};
+ loops.push(loop);renderLoops();nextStep=performance.now();
+ return loop}
+function closeTrace(){
+ if(!trace||trace.length<3){trace=null;return null}
+ let path=[...trace];
+ if(traceClosed||path[path.length-1]===path[0]){
+  if(path[path.length-1]===path[0])path.pop();
+ }else{
+  // prefer a real cycle over retracing the spur you just drew
+  const back=shortestPath(path[path.length-1],path[0],new Set(path.slice(1,-1)))
+    ||shortestPath(path[path.length-1],path[0]);
+  if(!back){trace=null;traceClosed=false;
+   read.textContent='That path can\'t get home — a broken bond is in the way.';return null}
+  path=path.concat(back.slice(1,-1));
+ }
+ trace=null;traceClosed=false;
+ if(path.length<3)return null;
+ const loop=makeLoop(path);
+ read.textContent='Loop '+loop.id+' is alive: '+path.length+' drips around ('+path.join(' → ')+'). '+
+  (path.includes('O')?'It passes through the oxygen, so it will leak faster. ':'')+
+  'Tap its chip to feed it, or just let the weather re-perform it.';
+ return loop}
+function renderLoops(){
+ const box=document.getElementById('loops');box.innerHTML='';
+ loops.forEach(L=>{
+  const chip=document.createElement('div');chip.className='loopchip';
+  chip.innerHTML='<b style="color:'+L.color+'">Loop '+L.id+'</b><span>'+L.path.length+' drips</span>'+
+   '<span class="bar"><i style="width:'+Math.round(L.energy*100)+'%;background:'+L.color+'"></i></span>';
+  const feed=document.createElement('button');feed.textContent='Feed';
+  feed.addEventListener('click',()=>{audio();L.energy=Math.min(1,L.energy+.5);renderLoops();
+   read.textContent='Loop '+L.id+' fed. It thickens back up for a while.'});
+  const rel=document.createElement('button');rel.textContent='Release';
+  rel.addEventListener('click',()=>{loops=loops.filter(x=>x!==L);renderLoops();
+   read.textContent='Loop '+L.id+' released through the oxygen.'});
+  chip.appendChild(feed);chip.appendChild(rel);box.appendChild(chip)})}
+function stepLoops(now){
+ let changed=false;
+ loops.forEach(L=>{
+  const leak=lid?.9996:(L.path.includes('O')?.9962:.9985);
+  L.energy*=leak;
+  const i=((stepN+L.phase)%L.path.length+L.path.length)%L.path.length;
+  L.head=i; const a=L.path[i],b=L.path[(i+1)%L.path.length];
+  // a thinning loop drops notes before it dies
+  if(Math.random()<.28+.72*L.energy){drip(a,.35+.65*L.energy);glow[a]={t:now,amp:L.energy}}
+  trav.push({a,b,start:now,dur:60000/flow,amp:L.energy,color:L.color})});
+ const before=loops.length;
+ loops=loops.filter(L=>L.energy>=.08);
+ if(loops.length!==before){changed=true;
+  read.textContent='A loop thinned out and leaked away. The others keep circulating.'}
+ if(changed||stepN%12===0)renderLoops()}
+
 /* ---------- circulation ---------- */
 function inject(a,amp){queue.push({a,amp:amp||1,from:null,manual:true});if(!nextStep)nextStep=performance.now()}
 function step(now){
  stepN++; hingeCV*=.92;
  if(auto&&stepN%8===1)queue.push({a:'NH',amp:1,from:null,manual:true});
  if(ringsOn)RINGS.forEach(([v,r])=>{const a=r[stepN%r.length];drip(a,.55,v);glow[a]={t:now,amp:.8}});
+ if(loops.length)stepLoops(now);
  const cur=queue;queue=[];const seen={};
  cur.forEach(e=>{const k=e.a+'|'+e.from;if(!seen[k]||seen[k].amp<e.amp)seen[k]=e});
  const sounded={};
@@ -283,14 +358,14 @@ function step(now){
   outs.forEach(n=>{queue.push({a:n,amp:na,from:e.a});
    trav.push({a:e.a,b:n,start:now,dur:60000/flow,amp:na})})});
  Object.keys(sounded).forEach(a=>drip(a,Math.min(1,sounded[a])));
- document.getElementById('chamber').classList.toggle('running',auto||ringsOn||queue.length>0);
+ document.getElementById('chamber').classList.toggle('running',auto||ringsOn||queue.length>0||loops.length>0);
 }
 
 /* ---------- drawing ---------- */
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let dragFrom=null,dragXY=null;
 function frame(now){
- if((queue.length||auto||ringsOn)&&now>=nextStep){step(now);nextStep=now+60000/flow}
+ if((queue.length||auto||ringsOn||loops.length)&&now>=nextStep){step(now);nextStep=now+60000/flow}
  // amine switch: trips on the inverted shadow of the weather, with hysteresis
  if(weather&&modStart!==null){const v=cvAt('N6',modTime());
   const was=amine;
@@ -326,8 +401,22 @@ function frame(now){
  trav=trav.filter(p=>now-p.start<p.dur);
  trav.forEach(p=>{const k=(now-p.start)/p.dur;
   const x=pos[p.a][0]+(pos[p.b][0]-pos[p.a][0])*k,y=pos[p.a][1]+(pos[p.b][1]-pos[p.a][1])*k;
-  ctx.fillStyle='rgba(159,216,201,'+(0.35+0.65*p.amp)+')';
-  ctx.beginPath();ctx.ellipse(x,y,4.5,6,0,0,7);ctx.fill()});
+  ctx.globalAlpha=.35+.65*p.amp;ctx.fillStyle=p.color||'#9fd8c9';
+  ctx.beginPath();ctx.ellipse(x,y,4.5,6,0,0,7);ctx.fill();ctx.globalAlpha=1});
+ loops.forEach(L=>{
+  ctx.strokeStyle=L.color;ctx.globalAlpha=.22+.6*L.energy;ctx.lineWidth=5;ctx.lineJoin='round';
+  ctx.beginPath();
+  L.path.forEach((a,i)=>{const [x,y]=pos[a];i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+  ctx.closePath();ctx.stroke();ctx.globalAlpha=1});
+ if(trace&&trace.length){
+  ctx.strokeStyle='#f2ecdd';ctx.lineWidth=4;ctx.lineJoin='round';ctx.setLineDash(traceClosed?[]:[7,6]);
+  ctx.beginPath();
+  trace.forEach((a,i)=>{const [x,y]=pos[a];i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+  if(traceClosed)ctx.closePath();
+  else if(dragXY)ctx.lineTo(dragXY[0],dragXY[1]);
+  ctx.stroke();ctx.setLineDash([]);
+  trace.forEach(a=>{ctx.strokeStyle='#9fd8c9';ctx.lineWidth=2.5;
+   ctx.beginPath();ctx.arc(pos[a][0],pos[a][1],34,0,7);ctx.stroke()})}
  const mt=modTime();
  for(const a in ATOMS){
   const [x,y]=pos[a],el=ATOMS[a][1];
@@ -369,13 +458,15 @@ toggle('lid',v=>{lid=v;if(wet)wet.gain.value=v?.75:.5;updateDelays();
  read.textContent=v?'Lid closed. Feedback up, energy trapped, the rings keep handing it around.':'Lid open. Pulses leak out through the oxygen again.'});
 toggle('weather',v=>{weather=v;
  read.textContent=v?'Weather on. Three G# sources diffusing through the bonds — gold where it\'s positive, blue where the chiral centers flipped it.':'Weather off. Dry skeleton.'});
-toggle('patch',v=>{patch=v;
+toggle('draw',v=>{draw=v;if(v){patch=false;$('patch').setAttribute('aria-pressed','false')}
+ read.textContent=v?'Draw a loop: trace along the bonds with your finger. Close the path yourself, or lift off and the piece will find its own way home.':'Loop drawing off.'});
+toggle('patch',v=>{patch=v;if(v){draw=false;$('draw').setAttribute('aria-pressed','false')}
  read.textContent=v?'Patch mode. Click a bond to cycle it normal → CV-only → audio-only → broken. Drag between atoms to drop your own cable; drag the same pair again to remove it.':'Patch mode off. Tapping atoms plays them again.'});
 $('one').addEventListener('click',()=>{audio();inject('NH',1);nextStep=performance.now();
  read.textContent='One drop, into the root. Watch it split, circle, and leak.'});
 $('surge').addEventListener('click',()=>{audio();surgeAt=modTime();
  read.textContent='Surge sent into the NH. It reaches the amine late, weakened, and upside down — give it a few seconds.'});
-$('clear').addEventListener('click',()=>{queue=[];trav=[];glow={};cables=[];
+$('clear').addEventListener('click',()=>{queue=[];trav=[];glow={};cables=[];loops=[];trace=null;renderLoops();
  Object.keys(bondState).forEach(k=>delete bondState[k]);computePaths();
  ['auto','rings'].forEach(id=>$(id).setAttribute('aria-pressed','false'));auto=ringsOn=false;
  $('chamber').classList.remove('running');read.textContent='Chamber drained, patches restored to the molecule as drawn.'});
@@ -404,10 +495,26 @@ function bondAt(x,y){let best=null,bd=20;
   if(d<bd){bd=d;best=[a,b]}});
  return best}
 cv.addEventListener('pointerdown',e=>{audio();const [x,y]=xy(e);
+ if(draw){const a=atomAt(x,y,64);trace=a?[a]:null;traceClosed=false;dragXY=[x,y];
+  if(a)read.textContent='Tracing from '+a+'. Follow the bonds…';return}
  if(patch){dragFrom=atomAt(x,y,42);dragXY=[x,y]} });
-cv.addEventListener('pointermove',e=>{if(dragFrom)dragXY=xy(e)});
+cv.addEventListener('pointermove',e=>{
+ if(draw&&trace){const [x,y]=xy(e);dragXY=[x,y];
+  const lastA=trace[trace.length-1];
+  // snap to a connected neighbour near the finger
+  let best=null,bd=64;
+  neighbors(lastA).forEach(n=>{const d=Math.hypot(pos[n][0]-x,pos[n][1]-y);
+   if(d<bd){bd=d;best=n}});
+  if(best&&trace.length<36){
+   if(best===trace[trace.length-2]){trace.pop();traceClosed=false}
+   else if(best===trace[0]&&trace.length>=3){traceClosed=true}
+   else if(!traceClosed){trace.push(best);
+    read.textContent='Tracing: '+trace.join(' → ')+(trace.length>=3?'  ·  lift off to close it, or keep going':'')}}
+  return}
+ if(dragFrom)dragXY=xy(e)});
 cv.addEventListener('pointerup',e=>{
  const [x,y]=xy(e);
+ if(draw){dragXY=null;closeTrace();return}
  if(patch){
   const target=atomAt(x,y,52);
   if(dragFrom&&target&&target!==dragFrom){
