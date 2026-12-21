@@ -204,11 +204,11 @@ function audio(){
  const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=32;
  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2000;lp.Q.value=.4;
  hp.connect(lp);lp.connect(comp);
- master=AC.createGain();master.gain.value=.5;master.connect(hp);
- const conv=AC.createConvolver(),len=AC.sampleRate*3.5,buf=AC.createBuffer(2,len,AC.sampleRate);
+ master=AC.createGain();master.gain.value=.68;master.connect(hp);
+ const conv=AC.createConvolver(),len=AC.sampleRate*1.9,buf=AC.createBuffer(2,len,AC.sampleRate);
  for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);
   for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}
- conv.buffer=buf;wet=AC.createGain();wet.gain.value=.28;wet.connect(conv);conv.connect(hp);
+ conv.buffer=buf;wet=AC.createGain();wet.gain.value=.34;wet.connect(conv);conv.connect(hp);
  function makeDelay(drips,fb){
   const dl=AC.createDelay(6);dl.delayTime.value=drips*60/flow;
   const g=AC.createGain();g.gain.value=fb;
@@ -227,7 +227,7 @@ function drip(a,vel,voice){
  if(!AC)return;
  const nowMs=performance.now();
  recentNotes=recentNotes.filter(t=>nowMs-t<1000);
- if(recentNotes.length>34&&vel<.85)return; // polyphony ceiling: the network thins itself
+ if(recentNotes.length>22&&vel<.85)return; // polyphony ceiling: the network thins itself
  recentNotes.push(nowMs);
  voice=voice||VOICE[a]||'tail';
  const t=AC.currentTime,mt=modTime();
@@ -244,40 +244,35 @@ function drip(a,vel,voice){
   if(a==='O')pan.connect(wet)}
  else{out.connect(master);out.connect(wet)}
  if(a==='C=O'){hingeCV=Math.min(1,hingeCV+vel);updateDelays()}
- const bright=Math.exp(1.35*c), amp=.15*vel*duck*Math.max(.3,Math.min(1.25,1+.38*c))*({pyr:.55,bz:.85,c:.5,d:.52,tail:.72}[voice]);
- const dec={pyr:3.0,bz:2.4,c:1.8,d:2.2,tail:2.8}[voice]*(lid?1.35:1)*(1+.2*Math.max(0,c));
+ const bright=Math.exp(1.35*c), amp=.21*vel*duck*Math.max(.3,Math.min(1.25,1+.38*c))*({pyr:.7,bz:1,c:.68,d:.68,tail:.85}[voice]);
+ const dec={pyr:.95,bz:.75,c:.5,d:.65,tail:.85}[voice]*(lid?1.5:1)*(1+.2*Math.max(0,c)); // decay tau
  function osc(freq,am,d){
   const o=AC.createOscillator();o.type='sine';
   o.frequency.setValueAtTime(freq*.88,t);
   o.frequency.exponentialRampToValueAtTime(freq,t+.09);
   const g=AC.createGain();g.gain.setValueAtTime(0,t);
-  g.gain.linearRampToValueAtTime(am,t+.014);
-  g.gain.exponentialRampToValueAtTime(.0001,t+(d||dec));
-  o.connect(g);g.connect(out);o.start(t);o.stop(t+(d||dec)+.1);return o}
+  g.gain.linearRampToValueAtTime(am,t+.025);
+  g.gain.setTargetAtTime(0,t+.025,d||dec);
+  o.connect(g);g.connect(out);o.start(t);o.stop(t+(d||dec)*7+.2);return o}
  if(voice==='pyr'){osc(f,amp);osc(2*f,amp*.75);osc(3*f,amp*.28)}
  else if(voice==='bz'){
   const car=AC.createOscillator(),mod=AC.createOscillator(),mg=AC.createGain(),g=AC.createGain();
   car.frequency.setValueAtTime(f*.88,t);car.frequency.exponentialRampToValueAtTime(f,t+.09);
   mod.frequency.value=2.01*f;
   const idx=Math.max(.2,1.1*(1+1.2*c));
-  mg.gain.setValueAtTime(idx*f,t);mg.gain.exponentialRampToValueAtTime(1,t+dec*.7);
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(amp,t+.014);
-  g.gain.exponentialRampToValueAtTime(.0001,t+dec);
+  mg.gain.setValueAtTime(idx*f,t);mg.gain.setTargetAtTime(1,t,dec*.7);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(amp,t+.025);
+  g.gain.setTargetAtTime(0,t+.025,dec);
   mod.connect(mg);mg.connect(car.frequency);car.connect(g);g.connect(out);
-  car.start(t);mod.start(t);car.stop(t+dec+.1);mod.stop(t+dec+.1);
+  car.start(t);mod.start(t);car.stop(t+dec*7+.2);mod.stop(t+dec*7+.2);
   osc(2*f,amp*.35)}
- else if(voice==='c'){for(let h=1;h<=5;h++)osc(h*f,amp*Math.pow(bright,h-1)/Math.pow(h,1.4))}
+ else if(voice==='c'){for(let h=1;h<=4;h++)osc(h*f,amp*Math.pow(bright,h-1)/Math.pow(h,1.4))}
  else if(voice==='d'){
-  const nh=amine?6:3,k=(amine?1.7:1.0)*bright;
+  const nh=amine?5:3,k=(amine?1.7:1.0)*bright;
   for(let h=1;h<=nh;h++)osc(h*f,amp*Math.pow(k,h-1)/Math.pow(h,1.7));
   if(amine)osc(2*f,amp*.25)}
- else{osc(f,amp);osc(2*f,amp*.4);osc(3.02*f,amp*.05,1.2)}
- // the drop breaking the surface, kept soft and low
- const n=AC.createBufferSource(),nb=AC.createBuffer(1,AC.sampleRate*.04,AC.sampleRate),nd=nb.getChannelData(0);
- for(let i=0;i<nd.length;i++)nd[i]=(Math.random()*2-1)*(1-i/nd.length);
- n.buffer=nb;const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=700+Math.random()*400;bp.Q.value=3;
- const ng=AC.createGain();ng.gain.setValueAtTime(.05*vel,t);ng.gain.exponentialRampToValueAtTime(.0001,t+.045);
- n.connect(bp);bp.connect(ng);ng.connect(out);n.start(t);
+ else{osc(f,amp);osc(2*f,amp*.4);osc(3.02*f,amp*.08,.4)}
+ // no surface tick on the page: on a phone speaker it outshouted the body
 }
 
 
