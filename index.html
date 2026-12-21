@@ -190,37 +190,45 @@ function cvAt(a,t){
  return v}
 
 /* ---------- the locked serum voice ---------- */
-let AC=null,master,wet,delayA,delayB;
+let AC=null,master,wet,delayA,delayB,duck=1,recentNotes=[];
 function audio(){
  if(AC){if(AC.state==='suspended')AC.resume();return}
  AC=new (window.AudioContext||window.webkitAudioContext)();
  if(modStart===null)modStart=performance.now();
  const comp=AC.createDynamicsCompressor();
- comp.threshold.value=-16;comp.ratio.value=2.5;comp.attack.value=.025;comp.release.value=.3;
+ comp.threshold.value=-14;comp.ratio.value=8;comp.knee.value=6;comp.attack.value=.003;comp.release.value=.25;
+ // soft-clip ceiling: nothing the network does can blast past this
+ const clip=AC.createWaveShaper(),curve=new Float32Array(1024);
+ for(let i=0;i<1024;i++){const x=i/512-1;curve[i]=Math.tanh(1.4*x)/Math.tanh(1.4)*.92}
+ clip.curve=curve;comp.connect(clip);clip.connect(AC.destination);
  const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=32;
  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2000;lp.Q.value=.4;
- hp.connect(lp);lp.connect(comp);comp.connect(AC.destination);
- master=AC.createGain();master.gain.value=.85;master.connect(hp);
+ hp.connect(lp);lp.connect(comp);
+ master=AC.createGain();master.gain.value=.5;master.connect(hp);
  const conv=AC.createConvolver(),len=AC.sampleRate*3.5,buf=AC.createBuffer(2,len,AC.sampleRate);
  for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);
   for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}
- conv.buffer=buf;wet=AC.createGain();wet.gain.value=.5;wet.connect(conv);conv.connect(hp);
+ conv.buffer=buf;wet=AC.createGain();wet.gain.value=.28;wet.connect(conv);conv.connect(hp);
  function makeDelay(drips,fb){
   const dl=AC.createDelay(6);dl.delayTime.value=drips*60/flow;
   const g=AC.createGain();g.gain.value=fb;
   const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=1400;
-  const send=AC.createGain();send.gain.value=.5;
+  const send=AC.createGain();send.gain.value=.26;
   send.connect(dl);dl.connect(f);f.connect(g);g.connect(dl);dl.connect(hp);
   return {send,dl,g}}
- delayA=makeDelay(3,.42); delayB=makeDelay(5,.42);
+ delayA=makeDelay(3,.30); delayB=makeDelay(5,.30);
 }
 function updateDelays(){if(!AC)return;
  delayA.dl.delayTime.setTargetAtTime(3*60/flow,AC.currentTime,.1);
  delayB.dl.delayTime.setTargetAtTime(5*60/flow,AC.currentTime,.1);
- const fb=Math.min(.68,.42+.25*Math.min(1,hingeCV)+(lid?.12:0));
+ const fb=Math.min(.5,.30+.12*Math.min(1,hingeCV)+(lid?.08:0));
  delayA.g.gain.value=fb;delayB.g.gain.value=fb}
 function drip(a,vel,voice){
  if(!AC)return;
+ const nowMs=performance.now();
+ recentNotes=recentNotes.filter(t=>nowMs-t<1000);
+ if(recentNotes.length>34&&vel<.85)return; // polyphony ceiling: the network thins itself
+ recentNotes.push(nowMs);
  voice=voice||VOICE[a]||'tail';
  const t=AC.currentTime,mt=modTime();
  const c=Math.max(-1.2,Math.min(1.2,cvAt(a,mt)));
@@ -236,8 +244,8 @@ function drip(a,vel,voice){
   if(a==='O')pan.connect(wet)}
  else{out.connect(master);out.connect(wet)}
  if(a==='C=O'){hingeCV=Math.min(1,hingeCV+vel);updateDelays()}
- const bright=Math.exp(1.35*c), amp=.20*vel*Math.max(.25,1+.38*c);
- const dec={pyr:4.5,bz:3.6,c:2.6,d:3.2,tail:4.2}[voice]*(lid?1.6:1)*(1+.25*Math.max(0,c));
+ const bright=Math.exp(1.35*c), amp=.15*vel*duck*Math.max(.3,Math.min(1.25,1+.38*c))*({pyr:.55,bz:.85,c:.5,d:.52,tail:.72}[voice]);
+ const dec={pyr:3.0,bz:2.4,c:1.8,d:2.2,tail:2.8}[voice]*(lid?1.35:1)*(1+.2*Math.max(0,c));
  function osc(freq,am,d){
   const o=AC.createOscillator();o.type='sine';
   o.frequency.setValueAtTime(freq*.88,t);
@@ -340,6 +348,7 @@ function stepLoops(now){
 function inject(a,amp){queue.push({a,amp:amp||1,from:null,manual:true});if(!nextStep)nextStep=performance.now()}
 function step(now){
  stepN++; hingeCV*=.92;
+ duck=1/Math.sqrt(1+(loops.length+(ringsOn?4:0)+(auto?1.5:0))*.45);
  if(auto&&stepN%8===1)queue.push({a:'NH',amp:1,from:null,manual:true});
  if(ringsOn)RINGS.forEach(([v,r])=>{const a=r[stepN%r.length];drip(a,.55,v);glow[a]={t:now,amp:.8}});
  if(loops.length)stepLoops(now);
@@ -454,7 +463,7 @@ function toggle(id,fn){$(id).addEventListener('click',()=>{audio();const v=$(id)
  $(id).setAttribute('aria-pressed',v);fn(v);nextStep=performance.now()})}
 toggle('auto',v=>{auto=v;read.textContent=v?'Drip open. A drop enters the NH every eight steps.':'Drip closed.'});
 toggle('rings',v=>{ringsOn=v;read.textContent=v?'All four rings running. The five drifts against the sixes, realigning every 30 steps.':'Rings resting.'});
-toggle('lid',v=>{lid=v;if(wet)wet.gain.value=v?.75:.5;updateDelays();
+toggle('lid',v=>{lid=v;if(wet)wet.gain.value=v?.42:.28;updateDelays();
  read.textContent=v?'Lid closed. Feedback up, energy trapped, the rings keep handing it around.':'Lid open. Pulses leak out through the oxygen again.'});
 toggle('weather',v=>{weather=v;
  read.textContent=v?'Weather on. Three G# sources diffusing through the bonds — gold where it\'s positive, blue where the chiral centers flipped it.':'Weather off. Dry skeleton.'});
